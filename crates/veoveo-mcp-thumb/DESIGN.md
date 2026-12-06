@@ -56,7 +56,9 @@ that content, so it is kept by that content, and nothing has to be told when a f
 | In Artifact | Its identifier, since an artifact never changes |
 
 Seeing a thumbnail is reading the file. So every call first asks the owner, as the person: a read of the file's
-first byte in Lore, `ReadArtifact` in Artifact. A refusal ends the call, whatever is kept. A removed grant ends
+first byte in Lore, `ReadArtifact` in Artifact. A file in Lore is read at the Hub's
+[`/lore/repositories/{id}/files/{branch}/{path}`](https://github.com/VeoveoAI/veoveo-hub/blob/main/crates/veoveo-hub/DESIGN.md#files-from-lore),
+a URL that is the same for every reader, with the bearer the SDK exchanges for the person. A refusal ends the call, whatever is kept. A removed grant ends
 a person's thumbnails on their next request, and an address a person guesses reaches nothing without a file they
 may read that has it.
 

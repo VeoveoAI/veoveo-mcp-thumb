@@ -6,7 +6,7 @@ mod setup;
 use rmcp::{ErrorData as McpError, RoleServer, service::RequestContext};
 use std::sync::LazyLock;
 use veoveo_hub_sdk::{
-    hosting::{ClientContext, DomainServer, RoutePolicy, Routes, ToolError, hub_identity},
+    hosting::{ClientContext, DomainServer, RoutePolicy, Routes, ToolError},
     server_contract::McpServerSetup,
 };
 use veoveo_mcp_artifact::contract::ArtifactPermission;
@@ -42,15 +42,11 @@ impl ThumbMcp {
     }
 
     fn reader(&self, context: &RequestContext<RoleServer>) -> Result<Reader, ToolError> {
-        let identity = hub_identity(context).map_err(|error: McpError| {
-            ToolError::Rejected(format!("the caller is not known: {}", error.message))
-        })?;
         Ok(Reader {
             hub: self.hub.clone(),
             client: context.client().map_err(|error: McpError| {
                 ToolError::Rejected(format!("no calls for the caller: {}", error.message))
             })?,
-            profile: identity.profile,
         })
     }
 

@@ -1,5 +1,5 @@
-//! The Hub's own routes, called for a tool's caller with the bearer the SDK exchanges for their
-//! profile. The Hub decides each call, so Lore's rules decide each read; its refusals reach the
+//! The Hub's own routes, called for a tool's caller with the bearer the SDK exchanges for
+//! them. The Hub decides each call, so Lore's rules decide each read; its refusals reach the
 //! caller with their status and RFC 9457 problem detail.
 use std::{fmt, path::Path, time::Duration};
 
@@ -10,10 +10,7 @@ use reqwest::{
 };
 use serde::Deserialize;
 use tokio::io::{AsyncSeekExt as _, AsyncWriteExt as _};
-use veoveo_hub_sdk::{
-    HubProfileId,
-    client::{CallError, HubClient},
-};
+use veoveo_hub_sdk::client::{CallError, HubClient};
 
 use crate::contract::{BranchName, FilePath, RepositoryId};
 
@@ -97,12 +94,11 @@ struct ListedEntry {
     address: Option<String>,
 }
 
-/// The Hub, for one caller at one profile.
+/// The Hub, for one caller.
 #[derive(Clone)]
 pub struct Reader {
     pub hub: Hub,
     pub client: HubClient,
-    pub profile: HubProfileId,
 }
 
 impl Hub {
@@ -129,9 +125,10 @@ impl Hub {
         url
     }
 
+    /// `GET /lore/repositories/{id}/files/{branch}/{path}`: a file's URL, the same for every
+    /// reader, whose bearer's audience names their profile.
     fn files_route<'a>(
         &self,
-        profile: &'a HubProfileId,
         repository: &'a RepositoryId,
         branch: &'a BranchName,
         path: impl IntoIterator<Item = &'a str>,
@@ -139,7 +136,6 @@ impl Hub {
         self.route(
             [
                 "lore",
-                profile.as_str(),
                 "repositories",
                 repository.as_str(),
                 "files",
@@ -193,9 +189,7 @@ impl Reader {
         branch: &BranchName,
         path: &FilePath,
     ) -> Result<Probe, HubError> {
-        let url = self
-            .hub
-            .files_route(&self.profile, repository, branch, path.segments());
+        let url = self.hub.files_route(repository, branch, path.segments());
         let response = self.get(url, Some("bytes=0-0"), LISTING_TIMEOUT).await?;
         let header = |name: &str| {
             response
@@ -225,7 +219,6 @@ impl Reader {
     ) -> Result<std::collections::HashMap<String, String>, HubError> {
         // The Hub takes a trailing `/` for a folder.
         let url = self.hub.files_route(
-            &self.profile,
             repository,
             branch,
             folder
@@ -249,9 +242,7 @@ impl Reader {
         path: &FilePath,
         to: &Path,
     ) -> Result<(), HubError> {
-        let url = self
-            .hub
-            .files_route(&self.profile, repository, branch, path.segments());
+        let url = self.hub.files_route(repository, branch, path.segments());
         let response = self.get(url, None, FILE_TIMEOUT).await?;
         let mut file = tokio::fs::File::create(to).await?;
         write_body(response, &mut file).await
@@ -267,9 +258,7 @@ impl Reader {
         ends: Ends,
         to: &Path,
     ) -> Result<(), HubError> {
-        let url = self
-            .hub
-            .files_route(&self.profile, repository, branch, path.segments());
+        let url = self.hub.files_route(repository, branch, path.segments());
         let mut file = tokio::fs::File::create(to).await?;
         file.set_len(ends.size).await?;
         for (first, last) in ends.ranges() {
@@ -330,14 +319,13 @@ mod tests {
     fn each_segment_is_encoded_once_at_the_issuers_origin() {
         let path = FilePath::parse("a b/c#d.png").unwrap();
         let url = hub().files_route(
-            &HubProfileId::parse("default").unwrap(),
             &RepositoryId::parse("r1").unwrap(),
             &BranchName::parse("feature/x").unwrap(),
             path.segments(),
         );
         assert_eq!(
             url.as_str(),
-            "https://hub.example/lore/default/repositories/r1/files/feature%2Fx/a%20b/c%23d.png"
+            "https://hub.example/lore/repositories/r1/files/feature%2Fx/a%20b/c%23d.png"
         );
     }
 
