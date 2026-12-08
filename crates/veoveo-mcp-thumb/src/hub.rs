@@ -3,7 +3,6 @@
 //! caller with their status and RFC 9457 problem detail.
 use std::{fmt, path::Path, time::Duration};
 
-use futures::StreamExt as _;
 use reqwest::{
     StatusCode,
     header::{ACCEPT, CONTENT_LENGTH, CONTENT_RANGE, ETAG, RANGE},
@@ -243,20 +242,7 @@ impl Reader {
             .collect())
     }
 
-    /// Writes the whole file to `to`.
-    pub async fn save(
-        &self,
-        repository: &RepositoryId,
-        branch: &BranchName,
-        path: &FilePath,
-        to: &Path,
-    ) -> Result<(), HubError> {
-        let url = self.hub.files_route(repository, branch, path.segments());
-        let response = self.get(url, None, FILE_TIMEOUT).await?;
-        let mut file = tokio::fs::File::create(to).await?;
-        write_body(response, &mut file).await
-    }
-
+    /// Writes a whole file only when it still has the probed content identity.
     pub(crate) async fn save_verified(
         &self,
         repository: &RepositoryId,
@@ -266,37 +252,19 @@ impl Reader {
         to: &Path,
     ) -> Result<(), HubError> {
         let url = self.hub.files_route(repository, branch, path.segments());
-        let mut response = self.get(url, None, FILE_TIMEOUT).await?;
-        let address = response
-            .headers()
-            .get(ETAG)
-            .and_then(|value| value.to_str().ok())
-            .map(|value| value.trim_matches('"'));
-        if address != Some(expected.address.as_str()) {
-            return Err(HubError::ContentChanged);
-        }
+        let response = self.get(url, None, FILE_TIMEOUT).await?;
         let mut file = tokio::fs::File::create(to).await?;
-        let mut remaining = expected.size;
-        while let Some(chunk) = response.chunk().await? {
-            remaining = remaining
-                .checked_sub(chunk.len() as u64)
-                .ok_or(HubError::ContentChanged)?;
-            file.write_all(&chunk).await?;
-        }
-        if remaining != 0 {
-            return Err(HubError::ContentChanged);
-        }
-        file.flush().await?;
-        Ok(())
+        write_verified(response, &expected.address, expected.size, &mut file).await
     }
 
     /// Writes the file's first `head` and last `tail` bytes to `to`, at their places in a file of
     /// its full `size` that holds nothing between, which is enough to read a frame of a video.
-    pub async fn save_ends(
+    pub(crate) async fn save_ends(
         &self,
         repository: &RepositoryId,
         branch: &BranchName,
         path: &FilePath,
+        expected: &Probe,
         ends: Ends,
         to: &Path,
     ) -> Result<(), HubError> {
@@ -306,8 +274,17 @@ impl Reader {
         for (first, last) in ends.ranges() {
             let range = format!("bytes={first}-{last}");
             let response = self.get(url.clone(), Some(&range), FILE_TIMEOUT).await?;
+            let content_range = format!("bytes {first}-{last}/{}", expected.size);
+            if response
+                .headers()
+                .get(CONTENT_RANGE)
+                .and_then(|value| value.to_str().ok())
+                != Some(content_range.as_str())
+            {
+                return Err(HubError::ContentChanged);
+            }
             file.seek(std::io::SeekFrom::Start(first)).await?;
-            write_body(response, &mut file).await?;
+            write_verified(response, &expected.address, last - first + 1, &mut file).await?;
         }
         Ok(())
     }
@@ -332,13 +309,32 @@ impl Ends {
     }
 }
 
-async fn write_body(
-    response: reqwest::Response,
+fn same_blob(headers: &reqwest::header::HeaderMap, expected: &str) -> bool {
+    !expected.is_empty()
+        && headers
+            .get(ETAG)
+            .and_then(|value| value.to_str().ok())
+            .map(|value| value.trim_matches('"'))
+            == Some(expected)
+}
+
+async fn write_verified(
+    mut response: reqwest::Response,
+    address: &str,
+    mut remaining: u64,
     file: &mut tokio::fs::File,
 ) -> Result<(), HubError> {
-    let mut body = response.bytes_stream();
-    while let Some(chunk) = body.next().await {
-        file.write_all(&chunk?).await?;
+    if !same_blob(response.headers(), address) {
+        return Err(HubError::ContentChanged);
+    }
+    while let Some(chunk) = response.chunk().await? {
+        remaining = remaining
+            .checked_sub(chunk.len() as u64)
+            .ok_or(HubError::ContentChanged)?;
+        file.write_all(&chunk).await?;
+    }
+    if remaining != 0 {
+        return Err(HubError::ContentChanged);
     }
     file.flush().await?;
     Ok(())
@@ -355,6 +351,18 @@ mod tests {
             reqwest::Client::builder().build().unwrap(),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn media_download_must_still_have_the_probed_content_address() {
+        use reqwest::header::{HeaderMap, HeaderValue};
+
+        let mut headers = HeaderMap::new();
+        assert!(!same_blob(&headers, "old"));
+        assert!(!same_blob(&headers, ""));
+        headers.insert(ETAG, HeaderValue::from_static(r#""new""#));
+        assert!(!same_blob(&headers, "old"));
+        assert!(same_blob(&headers, "new"));
     }
 
     #[test]

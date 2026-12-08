@@ -27,7 +27,7 @@ use crate::{
         ArtifactRef, BranchName, FilePath, FileSource, ReadyThumbnail, RepositoryId, Thumbnail,
         ThumbnailRequest, ThumbnailSize,
     },
-    hub::{Ends, HubError, Reader},
+    hub::{Ends, HubError, Probe, Reader},
     model_inputs::has_companions,
     render::{LARGE, Recipe, Renderer, SMALL, is_package, is_stage},
 };
@@ -81,7 +81,7 @@ enum Origin<'a> {
         repository: &'a RepositoryId,
         branch: &'a BranchName,
         path: &'a FilePath,
-        size: u64,
+        probe: &'a Probe,
     },
     Artifact {
         client: ArtifactClient,
@@ -149,6 +149,9 @@ impl Thumbnails {
                         .map_err(|error| ThumbnailError::Model(error.to_string()))?;
                     return Ok(self.model_picture(&source, request.size).await);
                 }
+                if probe.address.is_empty() {
+                    return Err(HubError::ContentChanged.into());
+                }
                 let drawing = Drawing {
                     content: format!("lore\0{}", probe.address),
                     name,
@@ -158,7 +161,7 @@ impl Thumbnails {
                         repository,
                         branch,
                         path,
-                        size: probe.size,
+                        probe: &probe,
                     },
                 };
                 Ok(self.picture(drawing, request.size).await)
@@ -340,8 +343,10 @@ impl Thumbnails {
             Ok(()) => self.kept_picture(&key, size).await.unwrap_or(none),
             Err(error) => {
                 tracing::warn!(error = %format!("{error:#}"), ?recipe, "a picture could not be drawn");
-                // A later call tries again once this is old. A failure to note it costs a retry.
-                let _ = tokio::fs::write(self.failed_path(&key), b"").await;
+                // A changed or unreadable source has not been rendered.
+                if error.downcast_ref::<HubError>().is_none() {
+                    let _ = tokio::fs::write(self.failed_path(&key), b"").await;
+                }
                 none
             }
         }
@@ -463,7 +468,8 @@ async fn keep(from: &Path, to: &Path) -> anyhow::Result<()> {
 impl Origin<'_> {
     fn size(&self) -> u64 {
         match self {
-            Self::Lore { size, .. } | Self::Artifact { size, .. } => *size,
+            Self::Lore { probe, .. } => probe.size,
+            Self::Artifact { size, .. } => *size,
         }
     }
 
@@ -483,13 +489,19 @@ impl Origin<'_> {
                 repository,
                 branch,
                 path,
-                ..
+                probe,
             } => {
                 match ends {
                     Some(ends) => {
-                        reader.save_ends(repository, branch, path, ends, to).await?;
+                        reader
+                            .save_ends(repository, branch, path, probe, ends, to)
+                            .await?;
                     }
-                    None => reader.save(repository, branch, path, to).await?,
+                    None => {
+                        reader
+                            .save_verified(repository, branch, path, probe, to)
+                            .await?
+                    }
                 }
                 Ok(())
             }
