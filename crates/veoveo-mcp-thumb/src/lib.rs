@@ -12,6 +12,8 @@ pub mod hub;
 #[cfg(feature = "server")]
 pub mod mcp;
 #[cfg(feature = "server")]
+mod model_inputs;
+#[cfg(feature = "server")]
 pub mod render;
 #[cfg(feature = "server")]
 pub mod server;

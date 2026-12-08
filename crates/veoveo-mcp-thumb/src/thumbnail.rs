@@ -2,6 +2,8 @@
 //! file's owner as the caller, so a removed grant ends it at once and a person without one learns
 //! nothing from what is kept. What is kept is only small pictures, under names the content decides,
 //! and any of it can be drawn again.
+mod model;
+
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -26,8 +28,10 @@ use crate::{
         ThumbnailRequest, ThumbnailSize,
     },
     hub::{Ends, HubError, Reader},
-    render::{LARGE, Recipe, Renderer, SMALL, is_stage},
+    model_inputs::has_companions,
+    render::{LARGE, Recipe, Renderer, SMALL, is_package, is_stage},
 };
+use model::ModelSource;
 
 /// Changes when what is drawn changes, so that older pictures are drawn again.
 const RECIPE: &str = "2";
@@ -55,6 +59,8 @@ pub enum ThumbnailError {
     Hub(#[from] HubError),
     #[error("reading the artifact: {0}")]
     Artifact(String),
+    #[error("reading the model: {0}")]
+    Model(String),
 }
 
 /// The kept pictures, the jobs and the draws in progress.
@@ -138,6 +144,11 @@ impl Thumbnails {
                 if is_stage(&name) {
                     return Ok(scene(reader, repository, branch, path, request.size).await);
                 }
+                if has_companions(&name) {
+                    let source = ModelSource::new(reader, repository, path, &probe)
+                        .map_err(|error| ThumbnailError::Model(error.to_string()))?;
+                    return Ok(self.model_picture(&source, request.size).await);
+                }
                 let drawing = Drawing {
                     content: format!("lore\0{}", probe.address),
                     name,
@@ -160,10 +171,15 @@ impl Thumbnails {
                     .await
                     .map_err(|error| ThumbnailError::Artifact(error.to_string()))?;
                 let record = entry.artifact;
+                let name = record.name.to_string();
+                let media_type = record.media_type.to_string();
+                if is_package(&name) || media_type == "model/vnd.usdz+zip" {
+                    return Ok(artifact_package(reader, id, request.size).await);
+                }
                 let drawing = Drawing {
-                    content: format!("artifact\0{artifact}"),
-                    name: record.name.to_string(),
-                    media_type: Some(record.media_type.to_string()),
+                    content: artifact_content(artifact, &name),
+                    name,
+                    media_type: Some(media_type),
                     origin: Origin::Artifact {
                         client: ArtifactClient::new(reader.client.clone(), self.http.clone()),
                         artifact: id,
@@ -204,9 +220,41 @@ impl Thumbnails {
             .buffer_unordered(READS_AT_ONCE)
             .collect()
             .await;
+        let models: HashMap<_, _> =
+            futures::stream::iter(sources.iter().enumerate().filter_map(|(index, source)| {
+                match source {
+                    FileSource::Lore {
+                        repository,
+                        branch,
+                        path,
+                    } if has_companions(path.file_name()) => {
+                        Some((index, repository, branch, path))
+                    }
+                    _ => None,
+                }
+            }))
+            .map(|(index, repository, branch, path)| async move {
+                let picture = async {
+                    let probe = reader.probe(repository, branch, path).await.ok()?;
+                    let source = ModelSource::new(reader, repository, path, &probe).ok()?;
+                    self.ready_model(&source, size).await
+                }
+                .await;
+                (index, picture)
+            })
+            .buffer_unordered(READS_AT_ONCE)
+            .collect()
+            .await;
         let mut left = MOST_READY_BYTES;
         let mut answers = Vec::with_capacity(sources.len());
-        for source in sources {
+        for (index, source) in sources.iter().enumerate() {
+            if let Some(model) = models.get(&index) {
+                let answer = model
+                    .clone()
+                    .and_then(|picture| within_budget(picture, &mut left));
+                answers.push(answer.unwrap_or_else(pending));
+                continue;
+            }
             let known = match source {
                 FileSource::Lore { path, .. } => {
                     let name = path.file_name();
@@ -222,9 +270,12 @@ impl Thumbnails {
                 FileSource::Artifact { artifact } => artifacts
                     .get(artifact)
                     .and_then(Option::as_ref)
+                    .filter(|(name, media_type)| {
+                        !is_package(name) && media_type != "model/vnd.usdz+zip"
+                    })
                     .map(|(name, media_type)| {
                         (
-                            format!("artifact\0{artifact}"),
+                            artifact_content(artifact, name),
                             name.clone(),
                             Some(media_type.clone()),
                         )
@@ -235,10 +286,7 @@ impl Thumbnails {
                     self.ready_one(&content, &name, media_type.as_deref(), size, &mut left)
                         .await
                 }
-                None => ReadyThumbnail {
-                    pending: true,
-                    ..ReadyThumbnail::default()
-                },
+                None => pending(),
             };
             answers.push(answer);
         }
@@ -258,22 +306,13 @@ impl Thumbnails {
         }
         let key = key(content);
         if let Some(found) = self.kept_picture(&key, size).await {
-            let bytes = found.data.as_ref().map_or(0, String::len);
-            if bytes <= *left {
-                *left -= bytes;
-                return ReadyThumbnail {
-                    media_type: found.media_type,
-                    data: found.data,
-                    pending: false,
-                };
+            if let Some(picture) = within_budget(found, left) {
+                return picture;
             }
         } else if self.failed_lately(&key).await {
             return ReadyThumbnail::default();
         }
-        ReadyThumbnail {
-            pending: true,
-            ..ReadyThumbnail::default()
-        }
+        pending()
     }
 
     /// The kept thumbnail, or a new one, or none.
@@ -362,12 +401,46 @@ impl Thumbnails {
             .save(recipe, &input)
             .await
             .context("reading the file")?;
+        if has_companions(&drawing.name) {
+            anyhow::ensure!(
+                self.renderer
+                    .inputs(job.path(), &input, 0)
+                    .await?
+                    .is_empty(),
+                "the artifact model needs external companion files"
+            );
+        }
         self.renderer.draw(recipe, job.path(), &input).await?;
         for size in [ThumbnailSize::Small, ThumbnailSize::Large] {
             keep(&job.path().join(file_of(size)), &self.path(key, size)).await?;
         }
         Ok(())
     }
+}
+
+fn pending() -> ReadyThumbnail {
+    ReadyThumbnail {
+        pending: true,
+        ..ReadyThumbnail::default()
+    }
+}
+
+fn within_budget(found: Thumbnail, left: &mut usize) -> Option<ReadyThumbnail> {
+    *left = left.checked_sub(found.data.as_ref().map_or(0, String::len))?;
+    Some(ReadyThumbnail {
+        media_type: found.media_type,
+        data: found.data,
+        pending: false,
+    })
+}
+
+fn artifact_content(artifact: &ArtifactRef, name: &str) -> String {
+    let kind = if has_companions(name) {
+        "artifact-model"
+    } else {
+        "artifact"
+    };
+    format!("{kind}\0{artifact}")
 }
 
 fn file_of(size: ThumbnailSize) -> &'static str {
@@ -527,10 +600,7 @@ async fn scene(
             repository: usd::RepositoryId::parse(repository.as_str()).ok()?,
             branch: usd::BranchName::parse(branch.as_str()).ok()?,
             path: usd::StagePath::parse(path.as_str()).ok()?,
-            size: match size {
-                ThumbnailSize::Small => usd::ThumbnailSize::Small,
-                ThumbnailSize::Large => usd::ThumbnailSize::Large,
-            },
+            size: usd_size(size),
         })
     })();
     let Some(asked) = asked else {
@@ -545,6 +615,33 @@ async fn scene(
             tracing::warn!(%error, "the USD server drew no picture");
             none
         }
+    }
+}
+
+async fn artifact_package(reader: &Reader, artifact: ArtifactId, size: ThumbnailSize) -> Thumbnail {
+    match reader
+        .client
+        .call(usd::ThumbnailPackageRequest {
+            artifact_id: artifact.to_string(),
+            size: usd_size(size),
+        })
+        .await
+    {
+        Ok(drawn) => Thumbnail {
+            media_type: drawn.media_type,
+            data: drawn.data,
+        },
+        Err(error) => {
+            tracing::warn!(%error, "the USD server drew no artifact package picture");
+            Thumbnail::default()
+        }
+    }
+}
+
+fn usd_size(size: ThumbnailSize) -> usd::ThumbnailSize {
+    match size {
+        ThumbnailSize::Small => usd::ThumbnailSize::Small,
+        ThumbnailSize::Large => usd::ThumbnailSize::Large,
     }
 }
 

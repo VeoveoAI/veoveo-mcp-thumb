@@ -44,6 +44,8 @@ pub enum HubError {
     Decode(#[from] serde_json::Error),
     #[error("a file could not be written: {0}")]
     Local(#[from] std::io::Error),
+    #[error("a file's bytes did not match its authorized metadata")]
+    ContentChanged,
 }
 
 impl From<reqwest::Error> for HubError {
@@ -79,6 +81,8 @@ pub struct Probe {
     pub address: String,
     /// The file's length.
     pub size: u64,
+    /// The exact native revision through which this file was read.
+    pub revision: Option<String>,
 }
 
 /// What a folder's listing says of its files, by name. Lore's address is the file's `ETag`.
@@ -206,7 +210,12 @@ impl Reader {
             .and_then(|range| range.rsplit('/').next()?.parse().ok())
             .or_else(|| header(CONTENT_LENGTH.as_str())?.parse().ok())
             .unwrap_or_default();
-        Ok(Probe { address, size })
+        let revision = header("lore-revision");
+        Ok(Probe {
+            address,
+            size,
+            revision,
+        })
     }
 
     /// The content addresses of a folder's files, by name, read as the caller, so Lore decides
@@ -246,6 +255,39 @@ impl Reader {
         let response = self.get(url, None, FILE_TIMEOUT).await?;
         let mut file = tokio::fs::File::create(to).await?;
         write_body(response, &mut file).await
+    }
+
+    pub(crate) async fn save_verified(
+        &self,
+        repository: &RepositoryId,
+        branch: &BranchName,
+        path: &FilePath,
+        expected: &Probe,
+        to: &Path,
+    ) -> Result<(), HubError> {
+        let url = self.hub.files_route(repository, branch, path.segments());
+        let mut response = self.get(url, None, FILE_TIMEOUT).await?;
+        let address = response
+            .headers()
+            .get(ETAG)
+            .and_then(|value| value.to_str().ok())
+            .map(|value| value.trim_matches('"'));
+        if address != Some(expected.address.as_str()) {
+            return Err(HubError::ContentChanged);
+        }
+        let mut file = tokio::fs::File::create(to).await?;
+        let mut remaining = expected.size;
+        while let Some(chunk) = response.chunk().await? {
+            remaining = remaining
+                .checked_sub(chunk.len() as u64)
+                .ok_or(HubError::ContentChanged)?;
+            file.write_all(&chunk).await?;
+        }
+        if remaining != 0 {
+            return Err(HubError::ContentChanged);
+        }
+        file.flush().await?;
+        Ok(())
     }
 
     /// Writes the file's first `head` and last `tail` bytes to `to`, at their places in a file of

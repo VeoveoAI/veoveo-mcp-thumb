@@ -86,12 +86,28 @@ have: a time limit, a process group to end, and a folder and limits of its own. 
 | `svg` | `rsvg-convert` |
 | Video | `ffmpeg`, a representative frame from a second in |
 | Audio | `ffmpeg`, its cover, or the shape of its first five minutes |
-| glTF binary, FBX, OBJ, STL, PLY, Collada, 3DS, STEP, IGES, BREP, 3MF, DXF, Alembic, VRML, IFC, Draco | `f3d` on the GPU, through EGL |
+| glTF, glTF binary, FBX, OBJ, STL, PLY, Collada, 3DS, STEP, IGES, BREP, 3MF, DXF, Alembic, VRML, IFC, Draco | `f3d` on the GPU, through EGL |
 | USD | The USD server's `thumbnail`, which draws on the GPU and keeps its own |
 
-HTML is drawn by LibreOffice, which runs none of its scripts. An artifact that is a USD stage has no thumbnail, since the USD
-server reads stages from Lore. A DWG has none, because no program here reads one. A `gltf` file whose buffers are separate files
-has none either, since a job holds one file.
+HTML is drawn by LibreOffice, which runs none of its scripts. A self-contained
+USDZ in Artifact uses USD's package thumbnail operation. USD reads the artifact
+as the caller, records its immutable identity, and uses its existing stage
+renderer. A loose USD layer in Artifact has no repository in which to resolve
+other layers. A DWG has no thumbnail recipe.
+
+For a glTF scene in Lore, the job includes its referenced buffers and images.
+For a Wavefront OBJ it includes its material libraries and their referenced
+textures. The root file fixes the Lore revision. Each contributing file is
+resolved relative to the file that refers to it under that repository and read
+as the caller. Embedded glTF resources stay inside the input. Dependency
+discovery observes the same job confinement and size limits as drawing.
+At most 48 companion files and 256 MiB of source bytes share a job. The renderer
+sees only the job's materialized inputs, in their relative
+layout. A dependency it cannot obtain prevents a complete preview. A kept
+multi-file picture is tied to its source location and contributors, whose
+continued readability and identities are checked on the single and batch
+paths before returning it. Formats that draw from one file use the content
+address. Callers using their own picture caches preserve these checks.
 
 Debian's `f3d` has no EGL, so the image installs F3D's own release, pinned by checksum, under `/usr`, which the factory's policy
 lets a sandbox read. Its USD plugin is not used.

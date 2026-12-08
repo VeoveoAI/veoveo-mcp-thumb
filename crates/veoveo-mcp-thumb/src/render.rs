@@ -15,6 +15,8 @@ use anyhow::{Context, bail};
 use rustix::process::{Pid, Signal, kill_process_group};
 use tokio::sync::Semaphore;
 
+use crate::model_inputs::{Input, SCANNER};
+
 /// The picture every recipe leaves in the job's folder.
 const PAGE: &str = "page.png";
 /// The side a page is drawn at, and at most the large picture's.
@@ -45,6 +47,10 @@ pub fn is_stage(name: &str) -> bool {
         extension(name).as_deref(),
         Some("usd" | "usda" | "usdc" | "usdz")
     )
+}
+
+pub(crate) fn is_package(name: &str) -> bool {
+    extension(name).as_deref() == Some("usdz")
 }
 
 /// How a file is drawn.
@@ -84,9 +90,9 @@ impl Recipe {
                 "mp3" | "wav" | "flac" | "ogg" | "oga" | "m4a" | "aac" | "opus" | "wma" | "aiff",
             ) => Some(Self::Audio),
             Some(
-                "glb" | "fbx" | "obj" | "stl" | "ply" | "dae" | "3ds" | "off" | "step" | "stp"
-                | "iges" | "igs" | "brep" | "3mf" | "dxf" | "abc" | "wrl" | "vrml" | "ifc" | "drc"
-                | "pts",
+                "glb" | "gltf" | "fbx" | "obj" | "stl" | "ply" | "dae" | "3ds" | "off" | "step"
+                | "stp" | "iges" | "igs" | "brep" | "3mf" | "dxf" | "abc" | "wrl" | "vrml" | "ifc"
+                | "drc" | "pts",
             ) => Some(Self::Model),
             Some(
                 "md" | "markdown" | "txt" | "log" | "json" | "yaml" | "yml" | "toml" | "xml" | "rs"
@@ -164,6 +170,24 @@ impl Renderer {
             program,
             office: Arc::new(Semaphore::new(1)),
         }
+    }
+
+    pub(crate) async fn inputs(
+        &self,
+        job: &Path,
+        input: &Path,
+        index: usize,
+    ) -> anyhow::Result<Vec<Input>> {
+        let output = job.join(format!("model-inputs-{index}.json"));
+        self.step(
+            job,
+            Reach::Job,
+            SCANNER,
+            &[input.into(), (&output).into()],
+            STEP_TIMEOUT,
+        )
+        .await?;
+        Ok(serde_json::from_slice(&tokio::fs::read(output).await?)?)
     }
 
     /// Draws `input`, in the folder `job`, into its two pictures.
@@ -496,7 +520,7 @@ mod tests {
         }
         assert_eq!(Recipe::of("a.usdz", None), None);
         assert_eq!(Recipe::of("a.dwg", None), None);
-        assert_eq!(Recipe::of("a.gltf", None), None);
+        assert_eq!(Recipe::of("a.gltf", None), Some(Recipe::Model));
         assert_eq!(Recipe::of("a.bin", None), None);
         assert_eq!(Recipe::of("clip", Some("video/mp4")), Some(Recipe::Video));
         assert_eq!(
