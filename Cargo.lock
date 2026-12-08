@@ -3767,7 +3767,7 @@ dependencies = [
 [[package]]
 name = "veoveo-mcp-usd"
 version = "0.1.0"
-source = "git+https://github.com/VeoveoAI/veoveo-mcp-usd?rev=74b5927f12fe68412362402079645098999cb2b4#74b5927f12fe68412362402079645098999cb2b4"
+source = "git+https://github.com/VeoveoAI/veoveo-mcp-usd?rev=b33474dbe52288d79b86376284c08040abb361ea#b33474dbe52288d79b86376284c08040abb361ea"
 dependencies = [
  "schemars",
  "serde",

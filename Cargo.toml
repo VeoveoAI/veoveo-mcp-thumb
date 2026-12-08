@@ -21,7 +21,7 @@ veoveo-hub-sdk = { git = "https://github.com/VeoveoAI/veoveo-hub-sdk", rev = "e2
 # Artifact's client, which reads an artifact's bytes. It pins this SDK revision, so the two move together.
 veoveo-mcp-artifact = { git = "https://github.com/VeoveoAI/veoveo-mcp-artifact", rev = "1702c4e7813c2d119d81cd3754b92a536d43b493", default-features = false }
 # USD's contract, for its pictures of stages. The same.
-veoveo-mcp-usd = { git = "https://github.com/VeoveoAI/veoveo-mcp-usd", rev = "74b5927f12fe68412362402079645098999cb2b4", default-features = false }
+veoveo-mcp-usd = { git = "https://github.com/VeoveoAI/veoveo-mcp-usd", rev = "b33474dbe52288d79b86376284c08040abb361ea", default-features = false }
 
 anyhow = "=1.0.104"
 axum = { version = "0.8.9", default-features = false }
