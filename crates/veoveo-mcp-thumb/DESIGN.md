@@ -106,7 +106,8 @@ sees only the job's materialized inputs, in their relative
 layout. A dependency it cannot obtain prevents a complete preview. A kept
 multi-file picture is tied to its source location and contributors, whose
 continued readability and identities are checked on the single and batch
-paths before returning it. Formats that draw from one file use the content
+paths before returning it. A different revision can use the same immutable
+picture when those addresses still match. Formats that draw from one file use the content
 address. Callers using their own picture caches preserve these checks.
 
 Debian's `f3d` has no EGL, so the image installs F3D's own release, pinned by checksum, under `/usr`, which the factory's policy

@@ -1,6 +1,7 @@
 //! A model's companion files and the authorization binding of its kept pictures.
 use std::{
     collections::{BTreeMap, VecDeque},
+    future::Future,
     path::{Path, PathBuf},
 };
 
@@ -25,13 +26,40 @@ pub(super) struct ModelSource<'a> {
     branch: BranchName,
     root: &'a FilePath,
     probe: &'a Probe,
-    key: String,
+    source_key: String,
+    picture_key: String,
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Contributors {
+    picture: String,
     files: BTreeMap<FilePath, String>,
+}
+
+impl Contributors {
+    async fn verify<F, Fut>(&self, verified: F) -> bool
+    where
+        F: FnMut((FilePath, String)) -> Fut,
+        Fut: Future<Output = bool>,
+    {
+        stream::iter(self.files.clone())
+            .map(verified)
+            .buffer_unordered(VERIFY_AT_ONCE)
+            .all(std::future::ready)
+            .await
+    }
+}
+
+fn identities(
+    repository: &RepositoryId,
+    root: &FilePath,
+    address: &str,
+    revision: &str,
+) -> (String, String) {
+    let source = key(&format!("model-lore\0{repository}\0{root}\0{address}"));
+    let picture = key(&format!("model-composition\0{source}\0{revision}"));
+    (source, picture)
 }
 
 impl<'a> ModelSource<'a> {
@@ -57,17 +85,15 @@ impl<'a> ModelSource<'a> {
             "the model's read omitted its content address"
         );
         let branch = BranchName::parse(format!("@{revision}"))?;
-        let key = key(&format!(
-            "model-lore\0{repository}\0{revision}\0{root}\0{}",
-            probe.address
-        ));
+        let (source_key, picture_key) = identities(repository, root, &probe.address, revision);
         Ok(Self {
             reader,
             repository,
             branch,
             root,
             probe,
-            key,
+            source_key,
+            picture_key,
         })
     }
 
@@ -92,24 +118,12 @@ impl<'a> ModelSource<'a> {
             .await?;
         Ok(probe.address)
     }
-
-    async fn verify(&self, contributors: Contributors) -> bool {
-        stream::iter(contributors.files)
-            .map(|(path, expected)| async move {
-                self.reader
-                    .probe(self.repository, &self.branch, &path)
-                    .await
-                    .is_ok_and(|probe| probe.address == expected)
-            })
-            .buffer_unordered(VERIFY_AT_ONCE)
-            .all(std::future::ready)
-            .await
-    }
 }
 
 impl Thumbnails {
     fn model_manifest(&self, source: &ModelSource<'_>) -> PathBuf {
-        self.kept.join(format!("{}.contributors", source.key))
+        self.kept
+            .join(format!("{}.contributors", source.source_key))
     }
 
     pub(super) async fn ready_model(
@@ -117,10 +131,29 @@ impl Thumbnails {
         source: &ModelSource<'_>,
         size: ThumbnailSize,
     ) -> Option<Thumbnail> {
-        let picture = self.kept_picture(&source.key, size).await?;
         let noted = tokio::fs::read(self.model_manifest(source)).await.ok()?;
         let contributors = serde_json::from_slice::<Contributors>(&noted).ok()?;
-        source.verify(contributors).await.then_some(picture)
+        if contributors.picture.len() != 64
+            || !contributors
+                .picture
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit())
+        {
+            return None;
+        }
+        let verified = contributors
+            .verify(|(path, expected)| async move {
+                source
+                    .reader
+                    .probe(source.repository, &source.branch, &path)
+                    .await
+                    .is_ok_and(|probe| probe.address == expected)
+            })
+            .await;
+        if !verified {
+            return None;
+        }
+        self.kept_picture(&contributors.picture, size).await
     }
 
     pub(super) async fn model_picture(
@@ -131,7 +164,7 @@ impl Thumbnails {
         if let Some(picture) = self.ready_model(source, size).await {
             return picture;
         }
-        let turn = self.turn(&source.key);
+        let turn = self.turn(&source.source_key);
         let _turn = turn.lock().await;
         if let Some(picture) = self.ready_model(source, size).await {
             return picture;
@@ -143,7 +176,7 @@ impl Thumbnails {
             tracing::warn!(error = %format!("{error:#}"), "the model and its companion files could not be drawn");
             return Thumbnail::default();
         }
-        self.kept_picture(&source.key, size)
+        self.kept_picture(&source.picture_key, size)
             .await
             .unwrap_or_default()
     }
@@ -201,16 +234,58 @@ impl Thumbnails {
             .draw(Recipe::Model, job.path(), &input)
             .await?;
         let manifest = self.model_manifest(source);
-        let partial = manifest.with_extension("contributors-partial");
-        tokio::fs::write(&partial, serde_json::to_vec(&Contributors { files })?).await?;
         for size in [ThumbnailSize::Small, ThumbnailSize::Large] {
             keep(
                 &job.path().join(file_of(size)),
-                &self.path(&source.key, size),
+                &self.path(&source.picture_key, size),
             )
             .await?;
         }
-        tokio::fs::rename(partial, manifest).await?;
+        let picture = source.picture_key.clone();
+        let directory = self.kept.clone();
+        tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
+            let mut file = tempfile::NamedTempFile::new_in(directory)?;
+            serde_json::to_writer(file.as_file_mut(), &Contributors { picture, files })?;
+            file.persist(manifest)?;
+            Ok(())
+        })
+        .await??;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn unchanged_contributors_allow_cross_revision_reuse() {
+        let repository = RepositoryId::parse("robot").unwrap();
+        let root = FilePath::parse("scene/body.gltf").unwrap();
+        let sibling = FilePath::parse("other/body.gltf").unwrap();
+        let (source, first) = identities(&repository, &root, "root", "first");
+        let (later_source, later) = identities(&repository, &root, "root", "later");
+        assert_eq!(source, later_source);
+        assert_ne!(first, later);
+        assert_ne!(source, identities(&repository, &sibling, "root", "first").0);
+        let buffer = FilePath::parse("scene/mesh.bin").unwrap();
+        let contributor = Contributors {
+            picture: first,
+            files: BTreeMap::from([(buffer.clone(), "mesh-content".into())]),
+        };
+        for (actual, reusable) in [
+            (Some("mesh-content"), true),
+            (Some("changed"), false),
+            (None, false),
+        ] {
+            assert_eq!(
+                contributor
+                    .verify(|(path, address)| std::future::ready(
+                        path == buffer && actual == Some(address.as_str())
+                    ))
+                    .await,
+                reusable
+            );
+        }
     }
 }
