@@ -223,23 +223,25 @@ impl Thumbnails {
             .buffer_unordered(READS_AT_ONCE)
             .collect()
             .await;
-        let models: HashMap<_, _> =
-            futures::stream::iter(sources.iter().enumerate().filter_map(|(index, source)| {
-                match source {
-                    FileSource::Lore {
-                        repository,
-                        branch,
-                        path,
-                    } if has_companions(path.file_name()) => {
-                        Some((index, repository, branch, path))
-                    }
-                    _ => None,
+        let model_sources: Vec<_> = sources
+            .iter()
+            .enumerate()
+            .filter_map(|(index, source)| match source {
+                FileSource::Lore {
+                    repository,
+                    branch,
+                    path,
+                } if has_companions(path.file_name()) => {
+                    Some((index, repository.clone(), branch.clone(), path.clone()))
                 }
-            }))
+                _ => None,
+            })
+            .collect();
+        let models: HashMap<_, _> = futures::stream::iter(model_sources)
             .map(|(index, repository, branch, path)| async move {
                 let picture = async {
-                    let probe = reader.probe(repository, branch, path).await.ok()?;
-                    let source = ModelSource::new(reader, repository, path, &probe).ok()?;
+                    let probe = reader.probe(&repository, &branch, &path).await.ok()?;
+                    let source = ModelSource::new(reader, &repository, &path, &probe).ok()?;
                     self.ready_model(&source, size).await
                 }
                 .await;
