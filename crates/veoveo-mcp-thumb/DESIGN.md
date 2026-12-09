@@ -139,6 +139,10 @@ server/      configuration, registration and startup
 
 The `contract` feature builds without a runtime dependency. Consumers call `thumbnail` through it, and it depends on no other
 server's contract.
+The published contract and its consumers share the audited Core and SDK generation
+and serde_json 1.0.157. A contract-only source handoff lets its consumers move the
+pins before the hosted Thumb server takes their corresponding published revisions
+and resolves its full lock.
 
 ## Factory
 
