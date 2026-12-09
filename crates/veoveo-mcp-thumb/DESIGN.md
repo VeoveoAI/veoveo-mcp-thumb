@@ -61,7 +61,9 @@ first byte in Lore, `ReadArtifact` in Artifact. A file in Lore is read at the Hu
 [`/lore/repositories/{id}/files/{branch}/{path}`](https://github.com/VeoveoAI/veoveo-hub/blob/main/crates/veoveo-hub/DESIGN.md#files-from-lore),
 a URL that is the same for every reader, with the bearer the SDK exchanges for the person. A refusal ends the call, whatever is kept. A removed grant ends
 a person's thumbnails on their next request, and an address a person guesses reaches nothing without a file they
-may read that has it.
+may read that has it. A download verifies that the response still carries the
+probed content address and length, including each byte range of a large media
+file. A changed source leaves the old picture key untouched.
 
 A first call for a content draws it while the caller waits. Calls for one content wait for one draw, and three
 draw at once. Thumbnails are kept under `VEOVEO_THUMBNAIL_DIRECTORY`, `/sandbox/state/thumbnails` on the factory's
@@ -87,12 +89,38 @@ have: a time limit, a process group to end, and a folder and limits of its own. 
 | `svg` | `rsvg-convert` |
 | Video | `ffmpeg`, a representative frame from a second in |
 | Audio | `ffmpeg`, its cover, or the shape of its first five minutes |
-| glTF binary, FBX, OBJ, STL, PLY, Collada, 3DS, STEP, IGES, BREP, 3MF, DXF, Alembic, VRML, IFC, Draco | `f3d` on the GPU, through EGL |
+| glTF, glTF binary, FBX, OBJ, STL, PLY, Collada, 3DS, STEP, IGES, BREP, 3MF, DXF, Alembic, VRML, IFC, Draco | `f3d` on the GPU, through EGL |
 | USD | The USD server's `thumbnail`, which draws on the GPU and keeps its own |
 
-HTML is drawn by LibreOffice, which runs none of its scripts. An artifact that is a USD stage has no thumbnail, since the USD
-server reads stages from Lore. A DWG has none, because no program here reads one. A `gltf` file whose buffers are separate files
-has none either, since a job holds one file.
+HTML is drawn by LibreOffice, which runs none of its scripts. A self-contained
+USDZ in Artifact uses USD's package thumbnail operation. USD reads the artifact
+as the caller, records its immutable identity, and uses its existing stage
+renderer. A loose USD layer in Artifact has no repository in which to resolve
+other layers. A DWG has no thumbnail recipe.
+
+For a glTF scene in Lore, the job includes its referenced buffers and images.
+For a Wavefront OBJ it includes its material libraries and their referenced
+textures. F3D reads those texture names relative to the OBJ, so the confined
+job rebases only the texture references that require it in staged material
+files. The original Lore sources and verified contributor identities are
+preserved. The root file fixes the Lore revision. Each contributing file is
+resolved relative to the file that refers to it under that repository and read
+as the caller. Embedded glTF resources stay inside the input. Dependency
+discovery observes the same job confinement and size limits as drawing.
+At most 48 companion files and 256 MiB of source bytes share a job. The renderer
+sees only the job's materialized inputs, in their relative
+layout. A dependency it cannot obtain prevents a complete preview. A kept
+multi-file picture is tied to its source location and contributors, whose
+continued readability and identities are checked on the single and batch
+paths before returning it. A different revision can use the same immutable
+picture when those addresses still match. Formats that draw from one file use the content
+address. Callers using their own picture caches preserve these checks.
+
+A bounded PLY header selects F3D's direct RGB or RGBA mode for the color
+array actually declared on the mesh. An uncolored PLY uses material shading.
+A matching ASCII FBX header selects F3D's FBX reader explicitly and skips
+its binary-only content probe. The FBX importer still parses the input inside
+the same confined job. Binary FBX uses its standard content detector.
 
 Debian's `f3d` has no EGL, so the image installs F3D's own release, pinned by checksum, under `/usr`, which the factory's policy
 lets a sandbox read. Its USD plugin is not used.

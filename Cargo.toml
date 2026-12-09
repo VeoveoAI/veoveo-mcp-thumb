@@ -19,9 +19,9 @@ veoveo-types = { git = "https://github.com/VeoveoAI/veoveo-core", rev = "559157c
 # feature for hosting, registration and the forwarded identity.
 veoveo-hub-sdk = { git = "https://github.com/VeoveoAI/veoveo-hub-sdk", rev = "32f1ed3ec21b04f3d90528c85e6e712515937c59", default-features = false }
 # Artifact's client, which reads an artifact's bytes. It pins this SDK revision, so the two move together.
-veoveo-mcp-artifact = { git = "https://github.com/VeoveoAI/veoveo-mcp-artifact", rev = "9af7ed5105cb81dfd1d32d36eb923c1ca8db1cec", default-features = false }
+veoveo-mcp-artifact = { git = "https://github.com/VeoveoAI/veoveo-mcp-artifact", rev = "fd86d9f6ef11c66b6fc63d7f8ad9219feb7aa905", default-features = false }
 # USD's contract, for its pictures of stages. The same.
-veoveo-mcp-usd = { git = "https://github.com/VeoveoAI/veoveo-mcp-usd", rev = "4093e5be38895302dfc5d3e497a751006ff61762", default-features = false }
+veoveo-mcp-usd = { git = "https://github.com/VeoveoAI/veoveo-mcp-usd", rev = "88216cd5aa0cbbbbd7833d59eb31f221ab9e0273", default-features = false }
 
 anyhow = "=1.0.104"
 axum = { version = "0.8.9", default-features = false }

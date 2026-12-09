@@ -91,6 +91,9 @@ fn become_renderer(asked: &Asked<'_>) -> Result<()> {
     use std::os::unix::process::CommandExt as _;
 
     limit(asked).context("limiting the renderer")?;
+    if asked.program == crate::model_inputs::SCANNER {
+        return crate::model_inputs::run(asked.arguments);
+    }
     let error = std::process::Command::new(asked.program)
         .args(asked.arguments)
         .exec();
