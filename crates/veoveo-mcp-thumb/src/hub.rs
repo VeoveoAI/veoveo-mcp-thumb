@@ -307,7 +307,7 @@ mod tests {
     use super::*;
 
     fn hub() -> Hub {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = veoveo_hub_sdk::tls::install();
         Hub::new(
             &url::Url::parse("https://hub.example/").unwrap(),
             reqwest::Client::builder().build().unwrap(),

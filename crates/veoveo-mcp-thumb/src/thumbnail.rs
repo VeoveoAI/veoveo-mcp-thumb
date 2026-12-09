@@ -565,7 +565,7 @@ mod tests {
     use super::*;
 
     fn thumbnails(folder: &Path) -> Thumbnails {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = veoveo_hub_sdk::tls::install();
         Thumbnails::new(
             folder.join("kept"),
             folder.join("work"),
