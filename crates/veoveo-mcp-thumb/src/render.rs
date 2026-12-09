@@ -57,7 +57,7 @@ pub(crate) fn is_package(name: &str) -> bool {
 pub(crate) fn model_picture_version(name: &str) -> Option<&'static str> {
     match extension(name).as_deref() {
         Some("ply") => Some("ply-direct-color"),
-        Some("fbx") => Some("fbx-ascii-reader"),
+        Some("fbx") => Some("fbx-ascii-importer"),
         _ => None,
     }
 }
@@ -73,7 +73,10 @@ fn model_header_options(format: &str, header: &[u8]) -> Vec<OsString> {
                 format!("--coloring-array={array}").into(),
             ]
         }),
-        "fbx" if ascii_fbx(header) => vec!["--force-reader=FBX".into()],
+        // The pinned F3D reader's sniff checks binary magic even when selected explicitly.
+        "fbx" if ascii_fbx(header) => {
+            vec!["--force-reader=FBX".into(), "--skip-content-check".into()]
+        }
         _ => Vec::new(),
     }
 }
@@ -695,9 +698,12 @@ mod tests {
     }
 
     #[test]
-    fn only_identified_ascii_fbx_needs_explicit_reader_selection() {
+    fn only_identified_ascii_fbx_bypasses_the_binary_content_probe() {
         let ascii = b"; FBX 7.5.0 project file\nFBXHeaderExtension: {\nFBXVersion: 7500\n}\n";
-        assert_eq!(model_header_options("fbx", ascii), ["--force-reader=FBX"]);
+        assert_eq!(
+            model_header_options("fbx", ascii),
+            ["--force-reader=FBX", "--skip-content-check"]
+        );
         assert!(model_header_options("fbx", b"Kaydara FBX Binary  \0\x1a\0").is_empty());
         assert!(model_header_options("fbx", b"; FBX notes without a header").is_empty());
     }

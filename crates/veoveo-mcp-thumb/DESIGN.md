@@ -117,8 +117,9 @@ address. Callers using their own picture caches preserve these checks.
 
 A bounded PLY header selects F3D's direct RGB or RGBA mode for the color
 array actually declared on the mesh. An uncolored PLY uses material shading.
-A matching ASCII FBX header selects F3D's FBX reader explicitly. Binary FBX
-uses its standard content detector.
+A matching ASCII FBX header selects F3D's FBX reader explicitly and skips
+its binary-only content probe. The FBX importer still parses the input inside
+the same confined job. Binary FBX uses its standard content detector.
 
 Debian's `f3d` has no EGL, so the image installs F3D's own release, pinned by checksum, under `/usr`, which the factory's policy
 lets a sandbox read. Its USD plugin is not used.
