@@ -29,7 +29,7 @@ use crate::{
     },
     hub::{Ends, HubError, Probe, Reader},
     model_inputs::has_companions,
-    render::{LARGE, Recipe, Renderer, SMALL, is_package, is_stage},
+    render::{LARGE, Recipe, Renderer, SMALL, is_package, is_stage, model_picture_version},
 };
 use model::ModelSource;
 
@@ -309,7 +309,7 @@ impl Thumbnails {
         if Recipe::of(name, media_type).is_none() {
             return ReadyThumbnail::default();
         }
-        let key = key(content);
+        let key = picture_key(name, content);
         if let Some(found) = self.kept_picture(&key, size).await {
             if let Some(picture) = within_budget(found, left) {
                 return picture;
@@ -326,7 +326,7 @@ impl Thumbnails {
         let Some(recipe) = Recipe::of(&drawing.name, drawing.media_type.as_deref()) else {
             return none;
         };
-        let key = key(&drawing.content);
+        let key = picture_key(&drawing.name, &drawing.content);
         if let Some(found) = self.kept_picture(&key, size).await {
             return found;
         }
@@ -660,6 +660,13 @@ fn usd_size(size: ThumbnailSize) -> usd::ThumbnailSize {
 }
 
 /// The name a file's pictures are kept under.
+fn picture_key(name: &str, content: &str) -> String {
+    match model_picture_version(name) {
+        Some(version) => key(&format!("{version}\0{content}")),
+        None => key(content),
+    }
+}
+
 fn key(content: &str) -> String {
     let mut hash = Sha256::new();
     hash.update(RECIPE);

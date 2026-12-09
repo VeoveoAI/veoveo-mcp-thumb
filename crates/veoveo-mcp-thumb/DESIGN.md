@@ -99,7 +99,10 @@ other layers. A DWG has no thumbnail recipe.
 
 For a glTF scene in Lore, the job includes its referenced buffers and images.
 For a Wavefront OBJ it includes its material libraries and their referenced
-textures. The root file fixes the Lore revision. Each contributing file is
+textures. F3D reads those texture names relative to the OBJ, so the confined
+job rebases only the texture references that require it in staged material
+files. The original Lore sources and verified contributor identities are
+preserved. The root file fixes the Lore revision. Each contributing file is
 resolved relative to the file that refers to it under that repository and read
 as the caller. Embedded glTF resources stay inside the input. Dependency
 discovery observes the same job confinement and size limits as drawing.
@@ -111,6 +114,11 @@ continued readability and identities are checked on the single and batch
 paths before returning it. A different revision can use the same immutable
 picture when those addresses still match. Formats that draw from one file use the content
 address. Callers using their own picture caches preserve these checks.
+
+A bounded PLY header selects F3D's direct RGB or RGBA mode for the color
+array actually declared on the mesh. An uncolored PLY uses material shading.
+A matching ASCII FBX header selects F3D's FBX reader explicitly. Binary FBX
+uses its standard content detector.
 
 Debian's `f3d` has no EGL, so the image installs F3D's own release, pinned by checksum, under `/usr`, which the factory's policy
 lets a sandbox read. Its USD plugin is not used.

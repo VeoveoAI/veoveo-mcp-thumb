@@ -3,6 +3,7 @@
 //! <https://hub.docker.com/r/sciactive/thumbelina>), except 3D, which F3D draws on the GPU.
 //! Every recipe leaves `page.png` in the job's folder, and one last step makes both pictures.
 use std::{
+    collections::BTreeMap,
     ffi::OsString,
     os::unix::process::CommandExt as _,
     path::{Path, PathBuf},
@@ -13,7 +14,7 @@ use std::{
 
 use anyhow::{Context, bail};
 use rustix::process::{Pid, Signal, kill_process_group};
-use tokio::sync::Semaphore;
+use tokio::{io::AsyncReadExt as _, sync::Semaphore};
 
 use crate::model_inputs::{Input, SCANNER};
 
@@ -51,6 +52,94 @@ pub fn is_stage(name: &str) -> bool {
 
 pub(crate) fn is_package(name: &str) -> bool {
     extension(name).as_deref() == Some("usdz")
+}
+
+pub(crate) fn model_picture_version(name: &str) -> Option<&'static str> {
+    match extension(name).as_deref() {
+        Some("ply") => Some("ply-direct-color"),
+        Some("fbx") => Some("fbx-ascii-reader"),
+        _ => None,
+    }
+}
+
+const MODEL_HEADER_MAX: u64 = 64 * 1024;
+
+fn model_header_options(format: &str, header: &[u8]) -> Vec<OsString> {
+    match format {
+        "ply" => ply_colors(header).map_or_else(Vec::new, |(field, array)| {
+            vec![
+                "--coloring-mode=direct".into(),
+                format!("--coloring-field={field}").into(),
+                format!("--coloring-array={array}").into(),
+            ]
+        }),
+        "fbx" if ascii_fbx(header) => vec!["--force-reader=FBX".into()],
+        _ => Vec::new(),
+    }
+}
+
+fn ascii_fbx(header: &[u8]) -> bool {
+    let Ok(header) = std::str::from_utf8(header) else {
+        return false;
+    };
+    if header.as_bytes().contains(&0) {
+        return false;
+    }
+    let mut has_extension = false;
+    for line in header.lines().map(str::trim) {
+        if line.starts_with("FBXHeaderExtension:") {
+            has_extension = true;
+        } else if has_extension && let Some(value) = line.strip_prefix("FBXVersion:") {
+            return value
+                .trim()
+                .parse::<u32>()
+                .is_ok_and(|number| (1000..=9999).contains(&number));
+        }
+    }
+    false
+}
+
+fn ply_colors(header: &[u8]) -> Option<(&'static str, &'static str)> {
+    let mut lines = header.split(|&byte| byte == b'\n');
+    if !matches!(lines.next()?, b"ply" | b"ply\r") {
+        return None;
+    }
+    let mut current = "";
+    let mut vertex = 0;
+    let mut face = 0;
+    for line in lines {
+        let line = std::str::from_utf8(line).ok()?;
+        let mut fields = line.split_ascii_whitespace();
+        match (fields.next(), fields.next(), fields.next()) {
+            (Some("end_header"), None, None) => {
+                let field = |mask| match mask {
+                    7 => Some("RGB"),
+                    15 => Some("RGBA"),
+                    _ => None,
+                };
+                return field(vertex)
+                    .map(|array| ("points", array))
+                    .or_else(|| field(face).map(|array| ("cells", array)));
+            }
+            (Some("element"), Some(name), Some(_)) => current = name,
+            (Some("property"), Some(kind), Some(property)) if kind != "list" => {
+                let flag = match property {
+                    "red" => 1,
+                    "green" => 2,
+                    "blue" => 4,
+                    "alpha" => 8,
+                    _ => continue,
+                };
+                match current {
+                    "vertex" => vertex |= flag,
+                    "face" => face |= flag,
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// How a file is drawn.
@@ -191,6 +280,30 @@ impl Renderer {
     }
 
     /// Draws `input`, in the folder `job`, into its two pictures.
+    /// Give F3D its texture base without changing the repository's authored material.
+    pub(crate) async fn rebase_material(
+        &self,
+        job: &Path,
+        input: &Path,
+        replacements: &BTreeMap<String, String>,
+        index: usize,
+    ) -> anyhow::Result<()> {
+        let mapping = job.join(format!("material-paths-{index}.json"));
+        let output = job.join(format!("material-{index}.mtl"));
+        tokio::fs::write(&mapping, serde_json::to_vec(replacements)?).await?;
+        self.step(
+            job,
+            Reach::Job,
+            SCANNER,
+            &[input.into(), (&mapping).into(), (&output).into()],
+            STEP_TIMEOUT,
+        )
+        .await?;
+        tokio::fs::rename(output, input)
+            .await
+            .context("staging the renderer's material copy")
+    }
+
     pub async fn draw(&self, recipe: Recipe, job: &Path, input: &Path) -> anyhow::Result<()> {
         match recipe {
             Recipe::Image => {
@@ -378,29 +491,36 @@ impl Renderer {
     }
 
     async fn model(&self, job: &Path, input: &Path) -> anyhow::Result<()> {
-        self.step(
-            job,
-            Reach::Gpu,
-            "f3d",
-            &[
-                "--no-config".into(),
-                "--verbose=quiet".into(),
-                "--rendering-backend=egl".into(),
-                format!("--resolution={LARGE_SIDE},{LARGE_SIDE}").into(),
-                "--no-background".into(),
-                "--camera-azimuth-angle=35".into(),
-                "--camera-elevation-angle=25".into(),
-                "--camera-zoom-factor=0.7".into(),
-                {
-                    let mut output = OsString::from("--output=");
-                    output.push(job.join(PAGE));
-                    output
-                },
-                input.into(),
-            ],
-            STEP_TIMEOUT,
-        )
-        .await
+        let format = input.extension().and_then(|value| value.to_str());
+        let verbosity = if format == Some("fbx") {
+            "--verbose=error"
+        } else {
+            "--verbose=quiet"
+        };
+        let mut arguments = vec![
+            "--no-config".into(),
+            verbosity.into(),
+            "--rendering-backend=egl".into(),
+            format!("--resolution={LARGE_SIDE},{LARGE_SIDE}").into(),
+            "--no-background".into(),
+            "--camera-azimuth-angle=35".into(),
+            "--camera-elevation-angle=25".into(),
+            "--camera-zoom-factor=0.7".into(),
+        ];
+        if let Some(format @ ("ply" | "fbx")) = format {
+            let mut header = Vec::new();
+            tokio::fs::File::open(input)
+                .await?
+                .take(MODEL_HEADER_MAX)
+                .read_to_end(&mut header)
+                .await?;
+            arguments.extend(model_header_options(format, &header));
+        }
+        let mut output = OsString::from("--output=");
+        output.push(job.join(PAGE));
+        arguments.extend([output, input.into()]);
+        self.step(job, Reach::Gpu, "f3d", &arguments, STEP_TIMEOUT)
+            .await
     }
 
     /// The page as both pictures.
@@ -556,5 +676,29 @@ mod tests {
         assert!(Recipe::Audio.reads_from_ends());
         assert!(!Recipe::Pdf.reads_from_ends());
         assert!(!Recipe::Model.reads_from_ends());
+    }
+    #[test]
+    fn the_ply_header_selects_only_a_declared_color_array() {
+        let colored = b"ply\r\nformat binary_little_endian 1.0\r\nelement vertex 3\r\nproperty float x\r\nproperty uchar red\r\nproperty uchar green\r\nproperty uchar blue\r\nend_header\r\n\xff";
+        assert_eq!(
+            model_header_options("ply", colored),
+            [
+                "--coloring-mode=direct",
+                "--coloring-field=points",
+                "--coloring-array=RGB"
+            ]
+        );
+        let alpha = b"ply\nformat ascii 1.0\nelement face 1\nproperty list uchar int vertex_indices\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nproperty uchar alpha\nend_header\n";
+        assert_eq!(ply_colors(alpha), Some(("cells", "RGBA")));
+        let none = b"ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nend_header\n";
+        assert!(model_header_options("ply", none).is_empty());
+    }
+
+    #[test]
+    fn only_identified_ascii_fbx_needs_explicit_reader_selection() {
+        let ascii = b"; FBX 7.5.0 project file\nFBXHeaderExtension: {\nFBXVersion: 7500\n}\n";
+        assert_eq!(model_header_options("fbx", ascii), ["--force-reader=FBX"]);
+        assert!(model_header_options("fbx", b"Kaydara FBX Binary  \0\x1a\0").is_empty());
+        assert!(model_header_options("fbx", b"; FBX notes without a header").is_empty());
     }
 }

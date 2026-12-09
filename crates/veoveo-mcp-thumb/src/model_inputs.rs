@@ -1,8 +1,11 @@
 //! Finds the relative inputs of a model inside Thumb's confined job.
 #[cfg(target_os = "linux")]
-use std::io::Read as _;
+use std::io::{Read as _, Write as _};
 #[cfg(any(target_os = "linux", test))]
-use std::{collections::BTreeSet, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
 use anyhow::{Context as _, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
@@ -34,8 +37,10 @@ pub(crate) fn has_companions(name: &str) -> bool {
 
 #[cfg(target_os = "linux")]
 pub(crate) fn run(args: &[String]) -> Result<()> {
-    let [input, output] = args else {
-        bail!("the model scanner requires an input and output")
+    let (input, output, rewrite) = match args {
+        [input, output] => (input, output, None),
+        [input, mapping, output] => (input, output, Some(mapping)),
+        _ => bail!("the model scanner requires an input and output"),
     };
     let mut text = String::new();
     std::fs::File::open(input)?
@@ -45,12 +50,19 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
         text.len() as u64 <= MAX_TEXT,
         "the model exceeds the metadata limit"
     );
-    let inputs = parse_model(Path::new(input), &text)?;
-    let output = std::fs::OpenOptions::new()
+    let mut output = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(output)?;
-    serde_json::to_writer(output, &inputs).context("writing the model input list")
+    if let Some(mapping) = rewrite {
+        let mapping = serde_json::from_reader(std::fs::File::open(mapping)?)?;
+        output
+            .write_all(rebase_material(&text, &mapping)?.as_bytes())
+            .context("writing the renderer's material copy")
+    } else {
+        let inputs = parse_model(Path::new(input), &text)?;
+        serde_json::to_writer(output, &inputs).context("writing the model input list")
+    }
 }
 
 #[cfg(any(target_os = "linux", test))]
@@ -138,15 +150,10 @@ fn wavefront(text: &str, kind: InputKind) -> Result<BTreeSet<Input>> {
             }
         } else if kind == InputKind::Asset {
             let command = command.to_ascii_lowercase();
-            if command.starts_with("map_")
-                || matches!(
-                    command.as_str(),
-                    "bump" | "decal" | "disp" | "norm" | "refl"
-                )
-            {
+            if names_texture(&command) {
                 inputs.insert(Input {
                     kind,
-                    path: texture_path(&tokens(rest)?)?,
+                    path: texture_arguments(&tokens(rest)?)?.join(" "),
                 });
             }
         }
@@ -182,7 +189,7 @@ fn tokens(input: &str) -> Result<Vec<String>> {
 }
 
 #[cfg(any(target_os = "linux", test))]
-fn texture_path(args: &[String]) -> Result<String> {
+fn texture_arguments(args: &[String]) -> Result<&[String]> {
     let mut args = args;
     while let Some(option) = args.first().filter(|part| part.starts_with('-')) {
         args = &args[1..];
@@ -206,7 +213,40 @@ fn texture_path(args: &[String]) -> Result<String> {
             .context("a texture option is missing its values")?;
     }
     ensure!(!args.is_empty(), "there is no texture path");
-    Ok(args.join(" "))
+    Ok(args)
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn names_texture(command: &str) -> bool {
+    command.starts_with("map_") || matches!(command, "bump" | "decal" | "disp" | "norm" | "refl")
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn rebase_material(text: &str, replacements: &BTreeMap<String, String>) -> Result<String> {
+    let mut output = String::with_capacity(text.len());
+    for line in text.lines() {
+        let trimmed = line.split('#').next().unwrap_or_default().trim();
+        if let Some((command, rest)) = trimmed.split_once(char::is_whitespace)
+            && names_texture(&command.to_ascii_lowercase())
+        {
+            let args = tokens(rest)?;
+            let source = texture_arguments(&args)?;
+            if let Some(path) = replacements.get(&source.join(" ")) {
+                output.push_str(command);
+                for value in &args[..args.len() - source.len()] {
+                    output.push(' ');
+                    output.push_str(value);
+                }
+                output.push(' ');
+                output.push_str(path);
+                output.push('\n');
+                continue;
+            }
+        }
+        output.push_str(line);
+        output.push('\n');
+    }
+    Ok(output)
 }
 
 /// Resolve a reference within the repository before building a Lore request or a local filename.
@@ -229,6 +269,23 @@ pub(crate) fn relative_to(source: &FilePath, name: &str) -> Result<FilePath> {
         }
     }
     Ok(FilePath::parse(path.join("/"))?)
+}
+
+/// A staged path as the renderer reads it from the object's own directory.
+pub(crate) fn from_object(object: &FilePath, input: &FilePath) -> String {
+    let mut folder: Vec<_> = object.segments().collect();
+    folder.pop();
+    let input: Vec<_> = input.segments().collect();
+    let shared = folder
+        .iter()
+        .zip(&input)
+        .take_while(|(a, b)| a == b)
+        .count();
+    format!(
+        "{}{}",
+        "../".repeat(folder.len() - shared),
+        input[shared..].join("/")
+    )
 }
 
 #[cfg(test)]
@@ -271,5 +328,19 @@ mod tests {
         ] {
             assert!(relative_to(&mtl, refused).is_err(), "{refused}");
         }
+    }
+    #[test]
+    fn nested_materials_rebase_only_the_verified_texture_directives() {
+        let object = FilePath::parse("models/object/scene.obj").unwrap();
+        let material = FilePath::parse("models/object/materials/surface.mtl").unwrap();
+        let absolute = relative_to(&material, "../textures/albedo.png").unwrap();
+        let path = from_object(&object, &absolute);
+        assert_eq!(path, "textures/albedo.png");
+        let material_text = "newmtl paint\nKd 1 0 0\nmap_Kd -s 1 2 1 ../textures/albedo.png\nmap_Bump adjacent.png\n";
+        let replacements = BTreeMap::from([("../textures/albedo.png".to_owned(), path)]);
+        assert_eq!(
+            rebase_material(material_text, &replacements).unwrap(),
+            "newmtl paint\nKd 1 0 0\nmap_Kd -s 1 2 1 textures/albedo.png\nmap_Bump adjacent.png\n"
+        );
     }
 }

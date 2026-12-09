@@ -13,7 +13,7 @@ use super::{Thumbnails, file_of, keep, key};
 use crate::{
     contract::{BranchName, FilePath, RepositoryId, Thumbnail, ThumbnailSize},
     hub::{Probe, Reader},
-    model_inputs::{InputKind, MAX_INPUTS, relative_to},
+    model_inputs::{InputKind, MAX_INPUTS, from_object, relative_to},
     render::Recipe,
 };
 
@@ -57,7 +57,12 @@ fn identities(
     address: &str,
     revision: &str,
 ) -> (String, String) {
-    let source = key(&format!("model-lore\0{repository}\0{root}\0{address}"));
+    let recipe = if root.file_name().to_ascii_lowercase().ends_with(".obj") {
+        "model-lore-obj-texture"
+    } else {
+        "model-lore"
+    };
+    let source = key(&format!("{recipe}\0{repository}\0{root}\0{address}"));
     let picture = key(&format!("model-composition\0{source}\0{revision}"));
     (source, picture)
 }
@@ -198,6 +203,7 @@ impl Thumbnails {
             .map(|input| (source.root.clone(), input))
             .collect();
         let mut files = BTreeMap::new();
+        let mut materials_to_rebase = Vec::new();
         while let Some((from, next)) = queue.pop_front() {
             let path = relative_to(&from, &next.path)?;
             ensure!(
@@ -223,12 +229,24 @@ impl Thumbnails {
                     .renderer
                     .inputs(job.path(), &local, files.len())
                     .await?;
-                queue.extend(
-                    materials
-                        .into_iter()
-                        .map(|material| (path.clone(), material)),
-                );
+                let mut replacements = BTreeMap::new();
+                for material in materials {
+                    let target = relative_to(&path, &material.path)?;
+                    let rebased = from_object(source.root, &target);
+                    if rebased != material.path {
+                        replacements.insert(material.path.clone(), rebased);
+                    }
+                    queue.push_back((path.clone(), material));
+                }
+                if !replacements.is_empty() {
+                    materials_to_rebase.push((local, replacements));
+                }
             }
+        }
+        for (index, (material, replacements)) in materials_to_rebase.iter().enumerate() {
+            self.renderer
+                .rebase_material(job.path(), material, replacements, index)
+                .await?;
         }
         self.renderer
             .draw(Recipe::Model, job.path(), &input)
