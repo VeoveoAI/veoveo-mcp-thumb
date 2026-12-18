@@ -22,6 +22,11 @@ than a service because each step here needs its own limits. See
 
 ```sh
 docker build --target dev -t <repository>:dev .
+```
+
+Docker is a recommended option for running component checks.
+
+```sh
 docker build --target check .
 ```
 

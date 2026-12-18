@@ -34,4 +34,4 @@ does with a thumbnail, and it holds no App and no listing.
   checks the contract alone.
 - `tests/mcp.rs` calls the server through the SDK's test Hub. `tests/confine.rs` checks the limits on a
   kernel with Landlock, and says so when it is skipped.
-- `docker build --target check .` runs the gate.
+- `docker build --target check .` is a recommended option for component checks.
