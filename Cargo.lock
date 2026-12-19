@@ -3605,7 +3605,7 @@ dependencies = [
 [[package]]
 name = "veoveo-hub-sdk"
 version = "0.1.0"
-source = "git+https://github.com/VeoveoAI/veoveo-hub-sdk?rev=bd2f5f7bdad56ad5e04e7ec6a53c2a090f394253#bd2f5f7bdad56ad5e04e7ec6a53c2a090f394253"
+source = "git+https://github.com/VeoveoAI/veoveo-hub-sdk?rev=ce8f8273772eaa6e5ca386065d6e68afb207952e#ce8f8273772eaa6e5ca386065d6e68afb207952e"
 dependencies = [
  "anyhow",
  "axum",
@@ -3643,7 +3643,7 @@ dependencies = [
  "url",
  "uuid",
  "veoveo-audit-contract 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=4e281388302855aad16ea8115b103f14dea69d46)",
- "veoveo-hub-sdk-macros 0.1.0 (git+https://github.com/VeoveoAI/veoveo-hub-sdk?rev=bd2f5f7bdad56ad5e04e7ec6a53c2a090f394253)",
+ "veoveo-hub-sdk-macros 0.1.0 (git+https://github.com/VeoveoAI/veoveo-hub-sdk?rev=ce8f8273772eaa6e5ca386065d6e68afb207952e)",
  "veoveo-jose",
  "veoveo-rhai",
  "veoveo-skills 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=4e281388302855aad16ea8115b103f14dea69d46)",
@@ -3668,7 +3668,7 @@ dependencies = [
 [[package]]
 name = "veoveo-hub-sdk-macros"
 version = "0.1.0"
-source = "git+https://github.com/VeoveoAI/veoveo-hub-sdk?rev=bd2f5f7bdad56ad5e04e7ec6a53c2a090f394253#bd2f5f7bdad56ad5e04e7ec6a53c2a090f394253"
+source = "git+https://github.com/VeoveoAI/veoveo-hub-sdk?rev=ce8f8273772eaa6e5ca386065d6e68afb207952e#ce8f8273772eaa6e5ca386065d6e68afb207952e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3758,7 +3758,7 @@ dependencies = [
  "tower",
  "tracing",
  "url",
- "veoveo-hub-sdk 0.1.0 (git+https://github.com/VeoveoAI/veoveo-hub-sdk?rev=bd2f5f7bdad56ad5e04e7ec6a53c2a090f394253)",
+ "veoveo-hub-sdk 0.1.0 (git+https://github.com/VeoveoAI/veoveo-hub-sdk?rev=ce8f8273772eaa6e5ca386065d6e68afb207952e)",
  "veoveo-mcp-artifact",
  "veoveo-mcp-usd",
  "veoveo-skills 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=4e281388302855aad16ea8115b103f14dea69d46)",
