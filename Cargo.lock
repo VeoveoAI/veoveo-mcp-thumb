@@ -3556,50 +3556,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "uuid",
- "veoveo-types 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=4e281388302855aad16ea8115b103f14dea69d46)",
-]
-
-[[package]]
-name = "veoveo-audit-contract"
-version = "0.1.0"
-source = "git+https://github.com/VeoveoAI/veoveo-core?rev=559157ce1223890edf94b581446b611431d9b0a1#559157ce1223890edf94b581446b611431d9b0a1"
-dependencies = [
- "chrono",
- "iri-string",
- "schemars",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "uuid",
- "veoveo-types 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=559157ce1223890edf94b581446b611431d9b0a1)",
-]
-
-[[package]]
-name = "veoveo-hub-sdk"
-version = "0.1.0"
-source = "git+https://github.com/VeoveoAI/veoveo-hub-sdk?rev=92a2990d5036cc25e4f6a392a3d58b7762c27494#92a2990d5036cc25e4f6a392a3d58b7762c27494"
-dependencies = [
- "base64 0.23.1",
- "chrono",
- "futures",
- "reqwest",
- "rmcp",
- "rustls",
- "schemars",
- "secrecy",
- "serde",
- "serde_json",
- "sha2 0.11.0",
- "sse-stream",
- "thiserror 2.0.21",
- "tokio",
- "url",
- "uuid",
- "veoveo-audit-contract 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=559157ce1223890edf94b581446b611431d9b0a1)",
- "veoveo-hub-sdk-macros 0.1.0 (git+https://github.com/VeoveoAI/veoveo-hub-sdk?rev=92a2990d5036cc25e4f6a392a3d58b7762c27494)",
- "veoveo-skills 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=559157ce1223890edf94b581446b611431d9b0a1)",
- "veoveo-types 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=559157ce1223890edf94b581446b611431d9b0a1)",
- "veoveo-usage-contract 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=559157ce1223890edf94b581446b611431d9b0a1)",
+ "veoveo-types",
 ]
 
 [[package]]
@@ -3642,27 +3599,17 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "uuid",
- "veoveo-audit-contract 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=4e281388302855aad16ea8115b103f14dea69d46)",
- "veoveo-hub-sdk-macros 0.1.0 (git+https://github.com/VeoveoAI/veoveo-hub-sdk?rev=ce8f8273772eaa6e5ca386065d6e68afb207952e)",
+ "veoveo-audit-contract",
+ "veoveo-hub-sdk-macros",
  "veoveo-jose",
  "veoveo-rhai",
- "veoveo-skills 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=4e281388302855aad16ea8115b103f14dea69d46)",
+ "veoveo-skills",
  "veoveo-store",
  "veoveo-task",
- "veoveo-types 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=4e281388302855aad16ea8115b103f14dea69d46)",
+ "veoveo-types",
  "veoveo-usage",
- "veoveo-usage-contract 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=4e281388302855aad16ea8115b103f14dea69d46)",
+ "veoveo-usage-contract",
  "zeroize",
-]
-
-[[package]]
-name = "veoveo-hub-sdk-macros"
-version = "0.1.0"
-source = "git+https://github.com/VeoveoAI/veoveo-hub-sdk?rev=92a2990d5036cc25e4f6a392a3d58b7762c27494#92a2990d5036cc25e4f6a392a3d58b7762c27494"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.6",
 ]
 
 [[package]]
@@ -3701,20 +3648,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "veoveo-macros"
-version = "0.1.0"
-source = "git+https://github.com/VeoveoAI/veoveo-core?rev=559157ce1223890edf94b581446b611431d9b0a1#559157ce1223890edf94b581446b611431d9b0a1"
-dependencies = [
- "proc-macro2",
- "quote",
- "sha2 0.11.0",
- "syn 3.0.6",
-]
-
-[[package]]
 name = "veoveo-mcp-artifact"
 version = "0.1.0"
-source = "git+https://github.com/VeoveoAI/veoveo-mcp-artifact?rev=5cd04d50b582bd4b361612b4e3c40ac18d16ddbf#5cd04d50b582bd4b361612b4e3c40ac18d16ddbf"
+source = "git+https://github.com/VeoveoAI/veoveo-mcp-artifact?rev=4ae8577b28883374ed1ca5b600e9f69af217cbc6#4ae8577b28883374ed1ca5b600e9f69af217cbc6"
 dependencies = [
  "bytes",
  "chrono",
@@ -3727,10 +3663,10 @@ dependencies = [
  "tokio",
  "tokio-util",
  "uuid",
- "veoveo-audit-contract 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=559157ce1223890edf94b581446b611431d9b0a1)",
- "veoveo-hub-sdk 0.1.0 (git+https://github.com/VeoveoAI/veoveo-hub-sdk?rev=92a2990d5036cc25e4f6a392a3d58b7762c27494)",
- "veoveo-skills 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=559157ce1223890edf94b581446b611431d9b0a1)",
- "veoveo-types 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=559157ce1223890edf94b581446b611431d9b0a1)",
+ "veoveo-audit-contract",
+ "veoveo-hub-sdk",
+ "veoveo-skills",
+ "veoveo-types",
 ]
 
 [[package]]
@@ -3758,24 +3694,24 @@ dependencies = [
  "tower",
  "tracing",
  "url",
- "veoveo-hub-sdk 0.1.0 (git+https://github.com/VeoveoAI/veoveo-hub-sdk?rev=ce8f8273772eaa6e5ca386065d6e68afb207952e)",
+ "veoveo-hub-sdk",
  "veoveo-mcp-artifact",
  "veoveo-mcp-usd",
- "veoveo-skills 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=4e281388302855aad16ea8115b103f14dea69d46)",
- "veoveo-types 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=4e281388302855aad16ea8115b103f14dea69d46)",
+ "veoveo-skills",
+ "veoveo-types",
 ]
 
 [[package]]
 name = "veoveo-mcp-usd"
 version = "0.1.0"
-source = "git+https://github.com/VeoveoAI/veoveo-mcp-usd?rev=e7081d953174746bc820bef16a24c736138ed0f4#e7081d953174746bc820bef16a24c736138ed0f4"
+source = "git+https://github.com/VeoveoAI/veoveo-mcp-usd?rev=8d86d2a0df0944bea4403cb77470a5f662e67841#8d86d2a0df0944bea4403cb77470a5f662e67841"
 dependencies = [
  "schemars",
  "serde",
  "thiserror 2.0.21",
- "veoveo-hub-sdk 0.1.0 (git+https://github.com/VeoveoAI/veoveo-hub-sdk?rev=92a2990d5036cc25e4f6a392a3d58b7762c27494)",
- "veoveo-skills 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=559157ce1223890edf94b581446b611431d9b0a1)",
- "veoveo-types 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=559157ce1223890edf94b581446b611431d9b0a1)",
+ "veoveo-hub-sdk",
+ "veoveo-skills",
+ "veoveo-types",
 ]
 
 [[package]]
@@ -3787,7 +3723,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
- "veoveo-types 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=4e281388302855aad16ea8115b103f14dea69d46)",
+ "veoveo-types",
 ]
 
 [[package]]
@@ -3798,19 +3734,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.0",
  "thiserror 2.0.21",
- "veoveo-types 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=4e281388302855aad16ea8115b103f14dea69d46)",
- "yaml_serde",
-]
-
-[[package]]
-name = "veoveo-skills"
-version = "0.1.0"
-source = "git+https://github.com/VeoveoAI/veoveo-core?rev=559157ce1223890edf94b581446b611431d9b0a1#559157ce1223890edf94b581446b611431d9b0a1"
-dependencies = [
- "serde_json",
- "sha2 0.11.0",
- "thiserror 2.0.21",
- "veoveo-types 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=559157ce1223890edf94b581446b611431d9b0a1)",
+ "veoveo-types",
  "yaml_serde",
 ]
 
@@ -3835,7 +3759,7 @@ dependencies = [
  "tracing",
  "url",
  "uuid",
- "veoveo-types 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=4e281388302855aad16ea8115b103f14dea69d46)",
+ "veoveo-types",
 ]
 
 [[package]]
@@ -3861,7 +3785,7 @@ dependencies = [
  "uuid",
  "veoveo-store",
  "veoveo-task-contract",
- "veoveo-types 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=4e281388302855aad16ea8115b103f14dea69d46)",
+ "veoveo-types",
 ]
 
 [[package]]
@@ -3872,7 +3796,7 @@ dependencies = [
  "schemars",
  "serde",
  "sqlx",
- "veoveo-types 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=4e281388302855aad16ea8115b103f14dea69d46)",
+ "veoveo-types",
 ]
 
 [[package]]
@@ -3891,26 +3815,7 @@ dependencies = [
  "thiserror 2.0.21",
  "url",
  "uuid",
- "veoveo-macros 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=4e281388302855aad16ea8115b103f14dea69d46)",
-]
-
-[[package]]
-name = "veoveo-types"
-version = "0.1.0"
-source = "git+https://github.com/VeoveoAI/veoveo-core?rev=559157ce1223890edf94b581446b611431d9b0a1#559157ce1223890edf94b581446b611431d9b0a1"
-dependencies = [
- "base64 0.23.1",
- "chrono",
- "iri-string",
- "percent-encoding",
- "schemars",
- "serde",
- "serde_json",
- "sha2 0.11.0",
- "thiserror 2.0.21",
- "url",
- "uuid",
- "veoveo-macros 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=559157ce1223890edf94b581446b611431d9b0a1)",
+ "veoveo-macros",
 ]
 
 [[package]]
@@ -3924,8 +3829,8 @@ dependencies = [
  "thiserror 2.0.21",
  "uuid",
  "veoveo-store",
- "veoveo-types 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=4e281388302855aad16ea8115b103f14dea69d46)",
- "veoveo-usage-contract 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=4e281388302855aad16ea8115b103f14dea69d46)",
+ "veoveo-types",
+ "veoveo-usage-contract",
 ]
 
 [[package]]
@@ -3939,21 +3844,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "uuid",
- "veoveo-types 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=4e281388302855aad16ea8115b103f14dea69d46)",
-]
-
-[[package]]
-name = "veoveo-usage-contract"
-version = "0.1.0"
-source = "git+https://github.com/VeoveoAI/veoveo-core?rev=559157ce1223890edf94b581446b611431d9b0a1#559157ce1223890edf94b581446b611431d9b0a1"
-dependencies = [
- "chrono",
- "schemars",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "uuid",
- "veoveo-types 0.1.0 (git+https://github.com/VeoveoAI/veoveo-core?rev=559157ce1223890edf94b581446b611431d9b0a1)",
+ "veoveo-types",
 ]
 
 [[package]]
